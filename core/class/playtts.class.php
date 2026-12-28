@@ -106,9 +106,21 @@ class playtts extends eqLogic {
 		}
 	}
 
+	/**
+	 * Protège un argument de ligne de commande.
+	 * escapeshellarg() n'est pas utilisé car, selon la locale du serveur, il supprime les caractères accentués.
+	 */
+	public static function shellArg($_value) {
+		return "'" . str_replace(array("\0", "'"), array('', "'\\''"), (string) $_value) . "'";
+	}
+
 	public static function sendCommand($id, $type, $option) {
 		log::add('playtts', 'debug', 'Lecture : ' . $type . ' ' . $option);
-		$playtts = self::byId($id, 'playtts');
+		$playtts = self::byId($id);
+		if (!is_object($playtts)) {
+			log::add('playtts', 'error', 'Equipement introuvable : ' . $id);
+			return;
+		}
 		if ($type == 'tts') {
 			$hash = hash('md5', $option);
 			$file = '/tmp/' . $hash . '.mp3';
@@ -131,17 +143,17 @@ class playtts extends eqLogic {
 					if ($type == 'tts') {
 						$lang = $playtts->getConfiguration('lang');
 						if ($lang == '') {
-							$lang == 'fr-FR';
+							$lang = 'fr-FR';
 						}
-						$pico = ssh2_exec($connection, "pico2wave -l " . $lang . " -w /tmp/voice.wav \"" . $option . "\"");
+						$pico = ssh2_exec($connection, 'pico2wave -l ' . self::shellArg($lang) . ' -w /tmp/voice.wav -- ' . self::shellArg($option));
 						stream_set_blocking($pico, true);
 						$result = stream_get_contents($pico);
 
-						$sox = ssh2_exec($connection, "sox /tmp/voice.wav -r 48k " . $file);
+						$sox = ssh2_exec($connection, 'sox /tmp/voice.wav -r 48k ' . self::shellArg($file));
 						stream_set_blocking($sox, true);
 						$result = stream_get_contents($sox);
 					}
-					$result = ssh2_exec($connection, 'mplayer ' . $playtts->getConfiguration('opt') . ' ' . $file);
+					$result = ssh2_exec($connection, 'mplayer ' . $playtts->getConfiguration('opt') . ' ' . self::shellArg($file));
 					stream_set_blocking($result, true);
 					$result = stream_get_contents($result);
 
@@ -155,17 +167,17 @@ class playtts extends eqLogic {
 				if ($type == 'tts') {
 					$lang = $playtts->getConfiguration('lang');
 					if ($lang == '') {
-						$lang == 'fr-FR';
+						$lang = 'fr-FR';
 					}
-					exec("pico2wave -l " . $lang . " -w /tmp/voice.wav \"" . $option . "\"");
-					exec("sox /tmp/voice.wav -r 48k " . $file);
+					exec('pico2wave -l ' . self::shellArg($lang) . ' -w /tmp/voice.wav -- ' . self::shellArg($option));
+					exec('sox /tmp/voice.wav -r 48k ' . self::shellArg($file));
 				} else {
 					log::add('playtts', 'error', 'Fichier inexistant');
 					return;
 				}
 			}
 
-			exec('mplayer ' . $playtts->getConfiguration('opt') . ' ' . $file);
+			exec('mplayer ' . $playtts->getConfiguration('opt') . ' ' . self::shellArg($file));
 		}
 	}
 }
